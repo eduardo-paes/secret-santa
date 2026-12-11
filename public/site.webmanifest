@@ -4,15 +4,15 @@
   "description": "Organize seu sorteio de Amigo Oculto online, grátis e sem cadastro.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#dc2626",
+  "background_color": "#f6f2e9",
+  "theme_color": "#123b2e",
   "lang": "pt-BR",
   "icons": [
     {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }
