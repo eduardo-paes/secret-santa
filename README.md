@@ -17,6 +17,8 @@ No Netlify, configure a variável para o escopo **Functions** e para o contexto 
 - Caso contrário, configure `SECRET_SANTA_SECRET` com um valor novo. Não use variáveis `VITE_*`, chaves públicas do Supabase ou credenciais de outro serviço. Secrets do GitHub Actions só chegam à Function se forem configurados no runtime do Netlify.
 - Não coloque o secret no Git, no bundle do browser ou em `netlify.toml`.
 
+Para validar um Deploy Preview, confirme que o secret também está disponível no contexto **Deploy Previews** (de preferência com um valor separado de produção). Alterações de ambiente só entram em vigor em um novo deploy.
+
 ## Desenvolvimento
 
 Use Node.js 22.12+ ou 24 e, a partir da raiz:
