@@ -57,6 +57,7 @@ export default function ParticipantForm({
             <input
               ref={(el) => { inputRefs.current[index] = el; }}
               type="text"
+              maxLength={100}
               value={participant}
               onChange={(e: ChangeEvent<HTMLInputElement>) =>
                 updateParticipant(index, e.target.value)
