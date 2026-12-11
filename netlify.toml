@@ -3,7 +3,12 @@
   command = "npm run build"
   publish = "dist"
 
+[functions]
+  directory = "netlify/functions"
+
 [dev]
+  framework = "#custom"
+  targetPort = 3000
   command = "npm run dev"
   port = 5173
 
@@ -30,7 +35,7 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
-    Referrer-Policy = "strict-origin-when-cross-origin"
+    Referrer-Policy = "no-referrer"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
 
 # Redirect all requests to index.html for SPA routing

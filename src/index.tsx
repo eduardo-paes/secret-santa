@@ -1,34 +1,75 @@
 import React, { useState, useEffect } from "react";
 import { Gift, Shuffle, Copy, Check } from "lucide-react";
-import { createClient } from "@supabase/supabase-js";
 import "./styles.css";
 import Loading from "./components/Loading";
 import ResultCard from "./components/ResultCard";
 import ParticipantForm from "./components/ParticipantForm";
 import ErrorAlert from "./components/ErrorAlert";
 
-const supabaseUrl: string = import.meta.env.VITE_SUPABASE_URL || "";
-const supabaseKey: string = import.meta.env.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY || "";
-const appUrl: string = import.meta.env.VITE_APP_URL || "";
+type Result = { drawName: string; giver: string; receiver: string };
+type DrawLink = { name: string; token: string };
 
-const supabase = createClient(supabaseUrl, supabaseKey);
+async function requestSanta<T>(body: object): Promise<T> {
+  const response = await fetch("/.netlify/functions/santa", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error || "Serviço indisponível.");
+  return data;
+}
 
 export default function SecretSanta() {
   const [view, setView] = useState<string>("home");
   const [participants, setParticipants] = useState<string[]>(["", "", ""]);
   const [drawName, setDrawName] = useState<string>("");
   const [links, setLinks] = useState<{ name: string; link: string }[]>([]);
-  const [resultData, setResultData] = useState<any>(null);
+  const [resultData, setResultData] = useState<Result | null>(null);
   const [copied, setCopied] = useState<string>("");
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState(() => window.location.hash.startsWith("#result/"));
   const [error, setError] = useState<string>("");
 
   useEffect(() => {
-    const hash = window.location.hash;
-    if (hash.startsWith("#result/")) {
-      const resultId = hash.replace("#result/", "");
-      loadResult(resultId);
-    }
+    let requestId = 0;
+    const readHash = async () => {
+      const id = ++requestId;
+      const hash = window.location.hash;
+      if (!hash.startsWith("#result/")) {
+        setResultData(null);
+        setError("");
+        setView("home");
+        setLoading(false);
+        return;
+      }
+
+      const token = hash.slice("#result/".length);
+      setError("");
+      setResultData(null);
+      setLoading(true);
+      try {
+        if (token.startsWith("result_")) {
+          throw new Error("Este link é da versão antiga. Peça um novo sorteio ao organizador.");
+        }
+        const result = await requestSanta<Result>({ action: "result", token });
+        if (id !== requestId) return;
+        setResultData(result);
+        setView("result");
+      } catch (error) {
+        if (id !== requestId) return;
+        setError(error instanceof Error ? error.message : "Não foi possível abrir o resultado.");
+        setView("home");
+      } finally {
+        if (id === requestId) setLoading(false);
+      }
+    };
+    if (window.location.hash.startsWith("#result/")) void readHash();
+    window.addEventListener("hashchange", readHash);
+    return () => {
+      requestId++;
+      window.removeEventListener("hashchange", readHash);
+    };
   }, []);
 
   const addParticipant = (): void => {
@@ -49,7 +90,7 @@ export default function SecretSanta() {
 
   const performDraw = async (): Promise<void> => {
     setError("");
-    const valid = participants.filter((p: string) => p.trim() !== "");
+    const valid = participants.map((name) => name.trim()).filter(Boolean);
     if (valid.length < 3) {
       setError("É necessário pelo menos 3 participantes!");
       return;
@@ -61,67 +102,19 @@ export default function SecretSanta() {
 
     setLoading(true);
     try {
-      const drawId = `draw_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
-
-      let shuffled = [...valid];
-      let validDraw = false;
-      let attempts = 0;
-      while (!validDraw && attempts < 100) {
-        shuffled = shuffled.sort(() => Math.random() - 0.5);
-        validDraw = valid.every((p, i) => p !== shuffled[i]);
-        attempts++;
-      }
-
-      if (!validDraw) {
-        setError("Não foi possível realizar o sorteio. Tente novamente.");
-        setLoading(false);
-        return;
-      }
-
-      const results = valid.map((giver, i) => ({
-        draw_id: drawId,
-        draw_name: drawName,
-        giver,
-        receiver: shuffled[i],
-        result_id: `result_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 11)}`,
+      const { links } = await requestSanta<{ links: DrawLink[] }>({
+        action: "draw",
+        drawName: drawName.trim(),
+        participants: valid,
+      });
+      setLinks(links.map(({ name, token }) => {
+        const url = new URL("/", window.location.origin);
+        url.hash = `result/${token}`;
+        return { name, link: url.href };
       }));
-
-      const { error: dbError } = await supabase.from("results").insert(results);
-      if (dbError) {
-        setError(dbError.message);
-        setLoading(false);
-        return;
-      }
-
-      setLinks(results.map((r) => ({ name: r.giver, link: `#result/${r.result_id}` })));
       setView("links");
-    } catch {
-      setError("Erro ao realizar sorteio. Tente novamente.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadResult = async (resultId: string): Promise<void> => {
-    setLoading(true);
-    setError("");
-    try {
-      const { data, error: dbError } = await supabase
-        .from("results")
-        .select("*")
-        .eq("result_id", resultId)
-        .single();
-
-      if (dbError || !data) {
-        setError("Resultado não encontrado! O link pode ter expirado.");
-        setView("home");
-        return;
-      }
-      setResultData(data);
-      setView("result");
-    } catch {
-      setError("Resultado não encontrado! O link pode ter expirado.");
-      setView("home");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Erro ao realizar sorteio. Tente novamente.");
     } finally {
       setLoading(false);
     }
@@ -129,7 +122,7 @@ export default function SecretSanta() {
 
   const copyToClipboard = (link: string, name: string): void => {
     navigator.clipboard
-      .writeText(`${appUrl}/${link}`)
+      .writeText(link)
       .then(() => {
         setCopied(name);
         setTimeout(() => setCopied(""), 2000);
@@ -146,7 +139,7 @@ export default function SecretSanta() {
     setLinks([]);
     setResultData(null);
     setError("");
-    window.location.hash = "";
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
   };
 
   if (loading) return <Loading />;
@@ -154,7 +147,7 @@ export default function SecretSanta() {
   if (view === "result" && resultData) {
     return (
       <ResultCard
-        drawName={resultData.draw_name}
+        drawName={resultData.drawName}
         giver={resultData.giver}
         receiver={resultData.receiver}
       />
@@ -175,7 +168,7 @@ export default function SecretSanta() {
                 Envie cada link para o participante correspondente.
               </p>
               <div className="alert alert--warning">
-                Salve ou envie os links agora — eles são únicos para cada participante.
+                Salve os links agora. Quem tiver um link pode ver aquele resultado.
               </div>
             </div>
 
@@ -202,7 +195,7 @@ export default function SecretSanta() {
                         )}
                       </button>
                       <a
-                        href={`https://wa.me/?text=${encodeURIComponent(`${appUrl}/${item.link}`)}`}
+                        href={`https://wa.me/?text=${encodeURIComponent(item.link)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="button button--whatsapp"
@@ -251,6 +244,7 @@ export default function SecretSanta() {
             <input
               id="draw-name"
               type="text"
+              maxLength={120}
               value={drawName}
               onChange={(e) => setDrawName(e.target.value)}
               onKeyDown={(e) => {
