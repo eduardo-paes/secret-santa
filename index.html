@@ -5,30 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
     <!-- Primary meta -->
-    <title>Amigo Oculto - Organize seu sorteio online, grátis e fácil</title>
-    <meta name="description" content="Organize seu Amigo Oculto em segundos. Adicione os participantes, realize o sorteio e compartilhe os links individuais pelo WhatsApp. Grátis e sem cadastro." />
-    <meta name="keywords" content="amigo oculto, amigo secreto, sorteio online, amigo oculto grátis, sorteio amigo oculto, secret santa" />
-    <meta name="author" content="Amigo Oculto App" />
+    <title>Amigo Oculto Online: sorteio grátis, sem cadastro</title>
+    <meta name="description" content="Faça um sorteio de amigo oculto ou amigo secreto grátis, sem cadastro. Cole os nomes da turma e envie um link individual para cada pessoa pelo WhatsApp." />
     <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#dc2626" />
+    <meta name="theme-color" content="#123b2e" />
     <link rel="canonical" href="https://amigo-oculto.netlify.app/" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Amigo Oculto" />
-    <meta property="og:title" content="Amigo Oculto - Organize seu sorteio online, grátis e fácil" />
-    <meta property="og:description" content="Organize seu Amigo Oculto em segundos. Adicione os participantes, realize o sorteio e compartilhe os links individuais pelo WhatsApp. Grátis e sem cadastro." />
+    <meta property="og:title" content="Amigo Oculto Online: sorteio grátis, sem cadastro" />
+    <meta property="og:description" content="Faça um sorteio de amigo oculto ou amigo secreto grátis, sem cadastro. Cole os nomes da turma e envie um link individual para cada pessoa pelo WhatsApp." />
     <meta property="og:url" content="https://amigo-oculto.netlify.app/" />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:image" content="https://amigo-oculto.netlify.app/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Amigo Oculto — Sorteio online grátis" />
+    <meta property="og:image:alt" content="Amigo Oculto online: grátis, sem cadastro e com links individuais" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Amigo Oculto — Organize seu sorteio online, grátis e fácil" />
-    <meta name="twitter:description" content="Organize seu Amigo Oculto em segundos. Adicione os participantes, realize o sorteio e compartilhe os links pelo WhatsApp." />
+    <meta name="twitter:title" content="Amigo Oculto Online: sorteio grátis, sem cadastro" />
+    <meta name="twitter:description" content="Sorteie seu amigo oculto online, sem cadastro. Envie um link individual para cada pessoa pelo WhatsApp." />
     <meta name="twitter:image" content="https://amigo-oculto.netlify.app/og-image.png" />
 
     <!-- Structured data -->
@@ -38,9 +36,11 @@
       "@type": "WebApplication",
       "name": "Amigo Oculto",
       "url": "https://amigo-oculto.netlify.app/",
-      "description": "Organize seu Amigo Oculto em segundos. Adicione os participantes, realize o sorteio e compartilhe os links individuais pelo WhatsApp. Grátis e sem cadastro.",
+      "description": "Faça um sorteio de amigo oculto ou amigo secreto grátis, sem cadastro. Cole os nomes da turma e envie um link individual para cada pessoa pelo WhatsApp.",
       "applicationCategory": "UtilitiesApplication",
-      "operatingSystem": "All",
+      "operatingSystem": "Web",
+      "image": "https://amigo-oculto.netlify.app/og-image.png",
+      "browserRequirements": "Requires JavaScript",
       "offers": {
         "@type": "Offer",
         "price": "0",
@@ -52,12 +52,67 @@
 
     <!-- Favicons & manifest -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <link rel="apple-touch-icon" href="/favicon.svg">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="manifest" href="/site.webmanifest">
-    <meta name="msapplication-TileColor" content="#dc2626">
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="main.tsx"></script>
+    <script>if (location.hash.startsWith("#result/")) document.body.classList.add("result-mode");</script>
+    <a class="skip-link" href="#sorteio">Pular para o sorteio</a>
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="wordmark" href="/" aria-label="Amigo Oculto, início">
+          <img src="/favicon.svg" alt="" width="36" height="36" /> Amigo Oculto<span>.</span>
+        </a>
+        <nav class="marketing" aria-label="Navegação principal"><a href="#como-funciona">Como funciona</a></nav>
+      </div>
+    </header>
+    <main class="shell">
+      <div class="workspace">
+        <section class="hero marketing" aria-labelledby="hero-heading">
+          <div class="hero-decoration" aria-hidden="true">
+            <svg viewBox="0 0 340 300" fill="none">
+              <path d="M30 100 45 100M37.5 92.5v15M244 34h24m-12-12v24M282 188h22m-11-11v22M81 252h18m-9-9v18" stroke="#eabd73" stroke-width="2.5" stroke-linecap="round"/>
+              <circle cx="89" cy="49" r="2" fill="#eabd73"/><circle cx="317" cy="134" r="2" fill="#eabd73"/><circle cx="48" cy="190" r="2" fill="#eabd73"/>
+              <g transform="rotate(-12 164 148)">
+                <rect x="103" y="69" width="126" height="151" rx="18" fill="#e6bd7b"/>
+                <rect x="120" y="86" width="92" height="117" rx="11" stroke="#764421" stroke-opacity=".4" stroke-dasharray="4 5"/>
+                <path d="M167 119v50m-25-25h50m-17-17-16 34m-9-32 34 30" stroke="#764421" stroke-width="2.5" stroke-linecap="round"/>
+              </g>
+              <g transform="rotate(12 207 158)">
+                <rect x="152" y="99" width="116" height="139" rx="17" fill="#a12b40"/>
+                <rect x="160" y="107" width="100" height="123" rx="12" stroke="#f9d7a0" stroke-opacity=".6"/>
+                <path d="M187 167h46v7h-46zM191 174v20h38v-20m-19-20v40m0-27c-19 0-18-19-8-15 5 2 8 10 8 15Zm0 0c19 0 18-19 8-15-5 2-8 10-8 15Z" stroke="#fff3d7" stroke-width="2.5" stroke-linejoin="round"/>
+              </g>
+            </svg>
+          </div>
+          <p class="eyebrow">Grátis · Sem cadastro</p>
+          <h1 id="hero-heading">Amigo oculto<br /> <em>online.</em></h1>
+          <p class="hero-copy">Sorteie os nomes da turma e mande um link individual para cada pessoa. O resto é surpresa.</p>
+          <a class="hero-link" href="#sorteio">Montar meu sorteio <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m5 5 10 10M8 15h7V8"/></svg></a>
+        </section>
+        <div id="sorteio" tabindex="-1">
+          <div id="root"></div>
+          <noscript><p class="notice">Ative o JavaScript para realizar o sorteio.</p></noscript>
+        </div>
+      </div>
+      <section id="como-funciona" class="guide marketing" aria-labelledby="guide-title">
+        <p class="eyebrow">Três passos</p>
+        <h2 id="guide-title">Como fazer um sorteio de amigo secreto</h2>
+        <ol class="steps">
+          <li><span>01</span><h3>Monte a lista</h3><p>Digite os nomes ou cole a lista, um nome por linha. Você precisa de pelo menos três pessoas.</p></li>
+          <li><span>02</span><h3>Faça o sorteio</h3><p>Cada pessoa tira um nome diferente, e ninguém tira a si mesmo.</p></li>
+          <li><span>03</span><h3>Mande os links</h3><p>Envie cada link no privado pelo WhatsApp ou copie para o aplicativo que preferir.</p></li>
+        </ol>
+      </section>
+      <section class="faq marketing" aria-labelledby="faq-title">
+        <h2 id="faq-title">Perguntas frequentes</h2>
+        <details><summary>Preciso baixar um app ou criar conta?</summary><p>Não. O sorteio é grátis e funciona no navegador do celular ou computador.</p></details>
+        <details><summary>O organizador consegue ver quem tirou quem?</summary><p>A lista de envio não mostra os resultados, mas qualquer pessoa com acesso a um link, inclusive o organizador, pode revelar o resultado daquele link. Envie cada um só para o destinatário.</p></details>
+        <details><summary>Consigo recuperar os links depois de fechar a página?</summary><p>Não. O sorteio não fica salvo em um banco. Copie e guarde os links antes de fechar a página. Links que você já compartilhou continuam abrindo sem precisar manter a página do sorteio aberta.</p></details>
+        <details><summary>Dá para sortear com nomes iguais?</summary><p>Sim, desde que você diferencie as pessoas na lista, por exemplo com sobrenome ou apelido.</p></details>
+      </section>
+    </main>
+    <footer class="marketing shell site-footer"><a href="/">Amigo Oculto</a><span>O segredo fica em cada link.</span></footer>
+    <script type="module" src="/main.tsx"></script>
   </body>
 </html>

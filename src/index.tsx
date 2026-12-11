@@ -1,285 +1,260 @@
-import React, { useState, useEffect } from "react";
-import { Gift, Shuffle, Copy, Check } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { ArrowLeft, ArrowRight, Check, ClipboardList, Copy, Eye, Gift, Link2, LockKeyhole, MessageCircle, Plus, Share2, Shuffle, X } from "lucide-react";
 import "./styles.css";
-import Loading from "./components/Loading";
-import ResultCard from "./components/ResultCard";
-import ParticipantForm from "./components/ParticipantForm";
-import ErrorAlert from "./components/ErrorAlert";
 
 type Result = { drawName: string; giver: string; receiver: string };
-type DrawLink = { name: string; token: string };
+type DrawLink = { name: string; url: string };
+type Person = { id: number; name: string };
+const MAX = 100;
 
 async function requestSanta<T>(body: object): Promise<T> {
-  const response = await fetch("/.netlify/functions/santa", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-  });
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  let response: Response;
+  try {
+    response = await fetch("/.netlify/functions/santa", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body), cache: "no-store", signal: controller.signal,
+    });
+  } catch {
+    throw new Error("Não foi possível conectar. Confira sua conexão e tente novamente.");
+  } finally {
+    window.clearTimeout(timeout);
+  }
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error || "Serviço indisponível.");
-  return data;
+  if (!response.ok || !data) throw new Error(data?.error || "Serviço indisponível. Tente novamente.");
+  return data as T;
+}
+
+const messageFor = (name: string, drawName: string, url: string) =>
+  `Oi, ${name}! Abra seu link para descobrir quem você tirou em “${drawName}”:\n${url}`;
+const resultToken = () => window.location.hash.startsWith("#result/") ? window.location.hash.slice(8) : null;
+const errorText = (error: unknown) => error instanceof Error ? error.message : "Algo deu errado. Tente novamente.";
+
+function ResultView({ token }: { token: string }) {
+  const [result, setResult] = useState<Result>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isLegacy = token.startsWith("result_");
+  const malformed = !/^v1\.[A-Za-z0-9_-]+$/.test(token) || token.length > 4096;
+  useEffect(() => { if (result) heading.current?.focus(); }, [result]);
+
+  async function reveal() {
+    if (loading) return;
+    setLoading(true);
+    setError("");
+    try { setResult(await requestSanta<Result>({ action: "result", token })); }
+    catch (e) { setError(errorText(e)); }
+    finally { setLoading(false); }
+  }
+
+  return <section className="panel result-panel" aria-labelledby="result-title">
+    <div className="result-seal"><Gift aria-hidden="true" /></div>
+    {result ? <>
+      <p className="eyebrow">{result.drawName}</p>
+      <p className="result-greeting">Olá, <strong>{result.giver}</strong>. Você tirou:</p>
+      <h1 id="result-title" className="result-name" tabIndex={-1} ref={heading}>{result.receiver}</h1>
+      <p className="privacy"><LockKeyhole aria-hidden="true" /> Guarde a surpresa até a troca!</p>
+      <button className="button secondary" onClick={() => setResult(undefined)}>Ocultar resultado</button>
+    </> : <>
+      <p className="eyebrow">Seu resultado individual</p>
+      <h1 id="result-title">{isLegacy || malformed ? "Link indisponível" : "Quem será?"}</h1>
+      <p className="muted">{isLegacy ? "Este link é da versão antiga. Peça um novo sorteio ao organizador." : malformed ? "O link está incompleto ou inválido. Peça ao organizador o link original." : "Abra quando estiver pronto para descobrir quem você tirou."}</p>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {!isLegacy && !malformed && <button className="button primary" disabled={loading} onClick={reveal}><Eye aria-hidden="true" />{loading ? "Abrindo…" : "Revelar meu amigo oculto"}</button>}
+    </>}
+    <a className="back-link" href="/"><ArrowLeft aria-hidden="true" /> Criar meu próprio sorteio</a>
+  </section>;
+}
+
+function ManualCopy({ value, onClose }: { value: string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return <dialog ref={ref} onClose={onClose} aria-labelledby="copy-heading" className="panel copy-dialog">
+    <h2 id="copy-heading">Copiar manualmente</h2>
+    <p>A cópia automática não está disponível neste navegador. Selecione e copie o texto abaixo.</p>
+    <textarea aria-label="Texto para copiar" readOnly value={value} rows={5} onFocus={e => e.currentTarget.select()} />
+    <button className="button secondary" onClick={() => ref.current?.close()}>Fechar</button>
+  </dialog>;
+}
+
+function DrawApp() {
+  const nextId = useRef(3);
+  const autofocus = useRef<number | null>(null);
+  const [people, setPeople] = useState<Person[]>([{id:0,name:""},{id:1,name:""},{id:2,name:""}]);
+  const [drawName, setDrawName] = useState("");
+  const [links, setLinks] = useState<DrawLink[]>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState("");
+  const [copyValue, setCopyValue] = useState("");
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const pasteArea = useRef<HTMLTextAreaElement>(null);
+  const errorNotice = useRef<HTMLParagraphElement>(null);
+  const count = people.filter(p => p.name.trim()).length;
+  const isShared = !!links;
+  const canShare = typeof navigator.share === "function";
+
+  useEffect(() => {
+    document.body.classList.toggle("draw-complete", isShared);
+    if (isShared) heading.current?.focus();
+    return () => { document.body.classList.remove("draw-complete"); };
+  }, [isShared]);
+  useEffect(() => {
+    if (autofocus.current !== null) {
+      document.getElementById(`person-${autofocus.current}`)?.focus();
+      autofocus.current = null;
+    }
+  }, [people]);
+  useEffect(() => { if (pasteOpen) pasteArea.current?.focus(); }, [pasteOpen]);
+  useEffect(() => { if (error) errorNotice.current?.focus(); }, [error]);
+
+  function addPerson() {
+    if (people.length >= MAX) return;
+    const id = nextId.current++;
+    autofocus.current = id;
+    setPeople([...people, { id, name: "" }]);
+  }
+
+  function importNames() {
+    setError("");
+    if (!pasted.trim()) { setError("Cole pelo menos um nome, um por linha."); return; }
+    const newNames = pasted.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const existing = people.filter(p => p.name.trim());
+    if (newNames.some(n => n.length > 100)) { setError("Use até 100 caracteres por nome."); return; }
+    if (existing.length + newNames.length > MAX) { setError("O limite é de 100 participantes."); return; }
+    const added = newNames.map(name => ({ id: nextId.current++, name }));
+    while (existing.length + added.length < 3) added.push({ id: nextId.current++, name: "" });
+    setPeople([...existing, ...added]);
+    setNotice(`${newNames.length} ${newNames.length === 1 ? "nome adicionado" : "nomes adicionados"}.`);
+    setPasted("");
+    setPasteOpen(false);
+    autofocus.current = added[0].id;
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
+    setError("");
+    setNotice("");
+    const participants = people.map(p => p.name.trim()).filter(Boolean);
+    if (!drawName.trim()) { setError("Digite um nome para o sorteio."); return; }
+    if (participants.length < 3) { setError("Adicione pelo menos três participantes."); return; }
+    if (new Set(participants.map(name => name.normalize("NFC").toLocaleLowerCase("pt-BR"))).size !== participants.length) {
+      setError("Há nomes repetidos. Inclua um sobrenome ou apelido para diferenciá-los.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const response = await requestSanta<{ links: { name: string; token: string }[] }>({
+        action: "draw", drawName: drawName.trim(), participants,
+      });
+      setLinks(response.links.map(({ name, token }) => ({ name, url: new URL(`/#result/${token}`, window.location.origin).href })));
+    } catch (e) { setError(errorText(e)); }
+    finally { setLoading(false); }
+  }
+
+  async function copy(value: string, id: string, description: string) {
+    try { await navigator.clipboard.writeText(value); setCopied(id); setNotice(description); }
+    catch { setCopyValue(value); }
+  }
+
+  async function share({ name, url }: DrawLink) {
+    try { await navigator.share({ text: `Oi, ${name}! Descubra quem você tirou em “${drawName.trim()}”.`, url }); }
+    catch (e) { if (!(e instanceof Error && e.name === "AbortError")) await copy(url, name, `Link de ${name} copiado.`); }
+  }
+
+  function reset() {
+    if (!window.confirm("Começar outro sorteio? Salve os links atuais antes de sair desta tela.")) return;
+    setLinks(undefined);
+    setPeople([{id:nextId.current++,name:""},{id:nextId.current++,name:""},{id:nextId.current++,name:""}]);
+    setDrawName("");
+    setNotice("");
+    setCopied("");
+    requestAnimationFrame(() => document.getElementById("draw-name")?.focus());
+  }
+
+  if (links) return <section className="panel links-panel" aria-labelledby="links-title">
+    <div className="links-hero"><div className="result-seal"><Check aria-hidden="true" /></div>
+      <p className="eyebrow">{drawName}</p>
+      <h1 id="links-title" tabIndex={-1} ref={heading}>Sorteio pronto!</h1>
+      <p className="muted">Envie um link para cada pessoa, em mensagem privada.</p>
+    </div>
+    <div className="summary-bar"><p><strong>{links.length} links</strong><br /><small>Salve antes de sair desta tela.</small></p>
+      <button className="button secondary" onClick={() => copy(links.map(({name,url}) => `${name}: ${url}`).join("\n"), "all-links", "Todos os links foram copiados. Guarde a lista só para você.")}><ClipboardList aria-hidden="true" />{copied === "all-links" ? "Lista copiada" : "Copiar todos"}</button>
+    </div>
+    <ul className="link-list">{links.map(item => <li key={item.url} className="link-row">
+      <span className="avatar" aria-hidden="true">{[...item.name][0]?.toLocaleUpperCase("pt-BR")}</span>
+      <strong className="person-name">{item.name}</strong>
+      <div className="link-actions">
+        <a className="button whatsapp" href={`https://wa.me/?text=${encodeURIComponent(messageFor(item.name, drawName.trim(), item.url))}`} target="_blank" rel="noopener noreferrer" aria-label={`Enviar link de ${item.name} pelo WhatsApp`}><MessageCircle aria-hidden="true" /> WhatsApp</a>
+        <button className="button icon-button secondary" aria-label={`Copiar link de ${item.name}`} title="Copiar link" onClick={() => copy(item.url, item.url, `Link de ${item.name} copiado.`)}>{copied === item.url ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}</button>
+        {canShare && <button className="button icon-button secondary" aria-label={`Compartilhar link de ${item.name}`} title="Compartilhar link" onClick={() => share(item)}><Share2 aria-hidden="true" /></button>}
+      </div>
+    </li>)}</ul>
+    <p className="privacy"><LockKeyhole aria-hidden="true" /> Qualquer pessoa com acesso a um link pode abrir aquele resultado.</p>
+    <p className={notice ? "toast" : "sr-only"} role="status">{notice}</p>
+    <button className="button text-button" onClick={reset}><Plus aria-hidden="true" /> Criar outro sorteio</button>
+    {copyValue && <ManualCopy value={copyValue} onClose={() => setCopyValue("")} />}
+  </section>;
+
+  return <section className="panel draw-panel" aria-labelledby="draw-heading">
+    <div className="panel-heading">
+      <span className="form-icon"><Gift aria-hidden="true" /></span>
+      <div><h2 id="draw-heading">Monte seu sorteio</h2><p>Nomeie o grupo e adicione os participantes.</p></div>
+    </div>
+    <form onSubmit={submit} noValidate aria-busy={loading}>
+      <fieldset disabled={loading}>
+        <label htmlFor="draw-name">Nome do sorteio</label>
+        <input id="draw-name" value={drawName} maxLength={120} placeholder="Ex.: Natal da família" onChange={e => { setDrawName(e.target.value); setError(""); }} autoComplete="off" required />
+        <div className="participants-head"><h3>Participantes</h3><span className={count >= 3 ? "count ready" : "count"} aria-live="polite">{count >= 3 ? `${count} no sorteio` : `${count} de 3 (mínimo)`}</span></div>
+        <div className="participant-list">{people.map((p, i) => <div className={people.length > 3 ? "participant-row removable" : "participant-row"} key={p.id}>
+          <label htmlFor={`person-${p.id}`} className="sr-only">Participante {i+1}</label>
+          <span className="person-index" aria-hidden="true">{String(i+1).padStart(2, "0")}</span>
+          <input id={`person-${p.id}`} value={p.name} maxLength={100} autoComplete="off" placeholder={`Nome da pessoa ${i+1}`}
+            onChange={e => { setPeople(people.map(row => row.id === p.id ? { ...row, name: e.target.value } : row)); setError(""); }}
+            onKeyDown={e => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              if (people[i+1]) document.getElementById(`person-${people[i+1].id}`)?.focus();
+              else if (p.name.trim()) addPerson();
+            }} />
+          {people.length > 3 && <button type="button" className="button icon-button remove" aria-label={`Remover participante ${i+1}`} onClick={() => {
+            autofocus.current = (people[i-1] ?? people[i+1]).id;
+            setPeople(people.filter(row => row.id !== p.id));
+            setError("");
+          }}><X aria-hidden="true" /></button>}
+        </div>)}</div>
+        <div className="participant-actions">
+          <button type="button" className="button secondary" disabled={people.length >= MAX} onClick={addPerson}><Plus aria-hidden="true" /> Adicionar pessoa</button>
+          <button type="button" className="button text-button" aria-expanded={pasteOpen} aria-controls="paste-names" onClick={() => setPasteOpen(!pasteOpen)}><ClipboardList aria-hidden="true" /> Colar lista</button>
+        </div>
+        <div id="paste-names" className="paste-box" hidden={!pasteOpen}>
+          <label htmlFor="paste-list">Um nome por linha</label>
+          <textarea ref={pasteArea} id="paste-list" value={pasted} rows={4} maxLength={12000} placeholder={"Ana\nBruno\nCamila"} onChange={e => setPasted(e.target.value)} />
+          <button type="button" className="button secondary" onClick={importNames}>Adicionar nomes <ArrowRight aria-hidden="true" /></button>
+        </div>
+      </fieldset>
+      {error && <p className="notice error" role="alert" tabIndex={-1} ref={errorNotice}>{error}</p>}
+      <p className="sr-only" role="status">{notice}</p>
+      <button type="submit" className="button primary draw-action" disabled={loading}><Shuffle aria-hidden="true" />{loading ? "Sorteando…" : "Sortear nomes"}</button>
+      <p className="privacy"><Link2 aria-hidden="true" /> Cada pessoa recebe seu próprio link.</p>
+    </form>
+  </section>;
 }
 
 export default function SecretSanta() {
-  const [view, setView] = useState<string>("home");
-  const [participants, setParticipants] = useState<string[]>(["", "", ""]);
-  const [drawName, setDrawName] = useState<string>("");
-  const [links, setLinks] = useState<{ name: string; link: string }[]>([]);
-  const [resultData, setResultData] = useState<Result | null>(null);
-  const [copied, setCopied] = useState<string>("");
-  const [loading, setLoading] = useState(() => window.location.hash.startsWith("#result/"));
-  const [error, setError] = useState<string>("");
-
+  const [token, setToken] = useState(resultToken);
   useEffect(() => {
-    let requestId = 0;
-    const readHash = async () => {
-      const id = ++requestId;
-      const hash = window.location.hash;
-      if (!hash.startsWith("#result/")) {
-        setResultData(null);
-        setError("");
-        setView("home");
-        setLoading(false);
-        return;
-      }
-
-      const token = hash.slice("#result/".length);
-      setError("");
-      setResultData(null);
-      setLoading(true);
-      try {
-        if (token.startsWith("result_")) {
-          throw new Error("Este link é da versão antiga. Peça um novo sorteio ao organizador.");
-        }
-        const result = await requestSanta<Result>({ action: "result", token });
-        if (id !== requestId) return;
-        setResultData(result);
-        setView("result");
-      } catch (error) {
-        if (id !== requestId) return;
-        setError(error instanceof Error ? error.message : "Não foi possível abrir o resultado.");
-        setView("home");
-      } finally {
-        if (id === requestId) setLoading(false);
-      }
-    };
-    if (window.location.hash.startsWith("#result/")) void readHash();
-    window.addEventListener("hashchange", readHash);
-    return () => {
-      requestId++;
-      window.removeEventListener("hashchange", readHash);
-    };
+    const syncHash = () => setToken(resultToken());
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
   }, []);
-
-  const addParticipant = (): void => {
-    setParticipants([...participants, ""]);
-  };
-
-  const updateParticipant = (index: number, value: string): void => {
-    const updated = [...participants];
-    updated[index] = value;
-    setParticipants(updated);
-  };
-
-  const removeParticipant = (index: number): void => {
-    if (participants.length > 1) {
-      setParticipants(participants.filter((_: string, i: number) => i !== index));
-    }
-  };
-
-  const performDraw = async (): Promise<void> => {
-    setError("");
-    const valid = participants.map((name) => name.trim()).filter(Boolean);
-    if (valid.length < 3) {
-      setError("É necessário pelo menos 3 participantes!");
-      return;
-    }
-    if (!drawName.trim()) {
-      setError("Digite um nome para o sorteio!");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const { links } = await requestSanta<{ links: DrawLink[] }>({
-        action: "draw",
-        drawName: drawName.trim(),
-        participants: valid,
-      });
-      setLinks(links.map(({ name, token }) => {
-        const url = new URL("/", window.location.origin);
-        url.hash = `result/${token}`;
-        return { name, link: url.href };
-      }));
-      setView("links");
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "Erro ao realizar sorteio. Tente novamente.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const copyToClipboard = (link: string, name: string): void => {
-    navigator.clipboard
-      .writeText(link)
-      .then(() => {
-        setCopied(name);
-        setTimeout(() => setCopied(""), 2000);
-      })
-      .catch(() => {
-        alert("Erro ao copiar link. Selecione e copie manualmente.");
-      });
-  };
-
-  const resetApp = (): void => {
-    setView("home");
-    setParticipants(["", ""]);
-    setDrawName("");
-    setLinks([]);
-    setResultData(null);
-    setError("");
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-  };
-
-  if (loading) return <Loading />;
-
-  if (view === "result" && resultData) {
-    return (
-      <ResultCard
-        drawName={resultData.drawName}
-        giver={resultData.giver}
-        receiver={resultData.receiver}
-      />
-    );
-  }
-
-  if (view === "links") {
-    return (
-      <div className="page-container">
-        <div className="content-wrapper">
-          <div className="card">
-            <div className="links-header" role="status" aria-live="polite">
-              <div className="icon-circle icon-circle--green">
-                <Check className="icon--green" />
-              </div>
-              <h1 className="title title--medium title--center">Sorteio realizado!</h1>
-              <p className="subtitle subtitle--center subtitle--dark">
-                Envie cada link para o participante correspondente.
-              </p>
-              <div className="alert alert--warning">
-                Salve os links agora. Quem tiver um link pode ver aquele resultado.
-              </div>
-            </div>
-
-            <div className="links-list">
-              {links.map((item, index) => (
-                <div key={index} className="link-item">
-                  <div className="link-item-content">
-                    <span className="link-item-name">{item.name}</span>
-                    <div className="link-item-actions">
-                      <button
-                        onClick={() => copyToClipboard(item.link, item.name)}
-                        className="button button--blue"
-                      >
-                        {copied === item.name ? (
-                          <>
-                            <Check className="button-icon--small" />
-                            Copiado!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="button-icon--small" />
-                            Copiar
-                          </>
-                        )}
-                      </button>
-                      <a
-                        href={`https://wa.me/?text=${encodeURIComponent(item.link)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="button button--whatsapp"
-                      >
-                        <svg className="button-icon--small" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
-                          <path d="M12 0C5.373 0 0 5.373 0 12c0 2.126.553 4.122 1.523 5.858L.057 23.998l6.306-1.434A11.955 11.955 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 22c-1.891 0-3.657-.52-5.166-1.424l-.371-.22-3.844.874.912-3.741-.241-.386A9.96 9.96 0 012 12C2 6.477 6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"/>
-                        </svg>
-                        WhatsApp
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <button onClick={resetApp} className="button--reset">
-              Criar novo sorteio
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="page-container">
-      <div className="content-wrapper content-wrapper--small">
-        <div className="card">
-          <div className="links-header">
-            <div className="icon-circle icon-circle--red">
-              <Gift className="icon--red" />
-            </div>
-            <h1 className="title title--center">Amigo Oculto</h1>
-            <p className="subtitle subtitle--center">
-              Configure o sorteio e compartilhe os links
-            </p>
-          </div>
-
-          {error && <ErrorAlert message={error} />}
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="draw-name">
-              Nome do sorteio
-            </label>
-            <input
-              id="draw-name"
-              type="text"
-              maxLength={120}
-              value={drawName}
-              onChange={(e) => setDrawName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  // Focus first participant input
-                  const first = document.querySelector<HTMLInputElement>(".input--small");
-                  first?.focus();
-                }
-              }}
-              placeholder="Ex: Amigo Oculto 2025"
-              className="input"
-              autoComplete="off"
-            />
-          </div>
-
-          <ParticipantForm
-            participants={participants}
-            updateParticipant={updateParticipant}
-            removeParticipant={removeParticipant}
-            addParticipant={addParticipant}
-          />
-
-          <button
-            onClick={performDraw}
-            disabled={loading}
-            className="button button--full button--primary"
-          >
-            <Shuffle className="button-icon" />
-            Realizar sorteio
-          </button>
-
-          <p className="text-tiny">Mínimo de 3 participantes</p>
-        </div>
-      </div>
-    </div>
-  );
+  useEffect(() => { document.body.classList.toggle("result-mode", token !== null); }, [token]);
+  return token !== null ? <ResultView token={token} key={token} /> : <DrawApp />;
 }
